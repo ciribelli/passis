@@ -328,11 +328,14 @@ def build_background_prompt(scene, title="", note="", layout="none"):
     return "\n\n".join(parts)
 
 
+DEFAULT_IMAGE_MODEL = "gpt-image-2.6-sunburst"
+
+
 def generate_ai_background(scene, title="", note="", layout="none", api_key=None, model=None, quality=None, post=None):
     """Passo 1 via OpenAI: gera a pintura-base limpa (sem texto)."""
     key = api_key or os.environ["HOMILIA_API_KEY"]
-    img_model = model or os.getenv("HOMILIA_IMAGE_MODEL", "gpt-image-1.5")
-    img_quality = quality or os.getenv("HOMILIA_IMAGE_QUALITY", "high")
+    img_model = model or (os.getenv("HOMILIA_IMAGE_MODEL") or "").strip() or DEFAULT_IMAGE_MODEL
+    img_quality = quality or (os.getenv("HOMILIA_IMAGE_QUALITY") or "").strip() or "high"
     prompt = build_background_prompt(scene, title=title, note=note, layout=layout)
     requester = post or requests.post
     response = requester(

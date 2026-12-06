@@ -277,6 +277,7 @@ class CoverStageIntegrationTests(unittest.TestCase):
             worker.regen_cover_bg(self.engine, self.eid)
             payload = post.call_args.kwargs["json"]
             self.assertIn("Mãos partilhando o pão", payload["prompt"])
+            self.assertEqual(payload["model"], "gpt-image-2.6-sunburst")
             self.assertEqual(payload["quality"], "high")
 
         cfg = json.loads(self._row()["cover_config"])
