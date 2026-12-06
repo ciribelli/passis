@@ -347,7 +347,31 @@ def generate_ai_background(scene, title="", note="", layout="none", api_key=None
         },
         timeout=(15, 300),
     )
-    response.raise_for_status()
+    try:
+        response.raise_for_status()
+    except requests.exceptions.HTTPError as exc:
+        # Preserve API diagnostics without logging credentials or the full request.
+        try:
+            payload = response.json()
+            error = payload.get("error", {}) if isinstance(payload, dict) else {}
+            if not isinstance(error, dict):
+                error = {}
+        except ValueError:
+            error = {}
+        details = {
+            "status": response.status_code,
+            "model": img_model,
+            "quality": img_quality,
+            "request_id": response.headers.get("x-request-id"),
+            "code": error.get("code"),
+            "param": error.get("param"),
+            "message": error.get("message", "Resposta sem detalhes JSON do erro"),
+        }
+        diagnostic = json.dumps(details, ensure_ascii=False).replace(key, "[REDACTED]")
+        raise requests.exceptions.HTTPError(
+            "Falha ao gerar capa na OpenAI: " + diagnostic,
+            response=response,
+        ) from exc
     raw = base64.b64decode(response.json()["data"][0]["b64_json"], validate=True)
     if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
         raise ValueError("Imagem-base PNG inválida retornada pelo gerador.")
