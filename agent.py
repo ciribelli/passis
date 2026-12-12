@@ -2,7 +2,7 @@
 agent.py — Cliente/Agent para o Passis.
 
 Descobre tools do registry em passis_tools, monta schemas OpenAI,
-chama GPT-5 mini e despacha tool calls diretamente (in-process).
+chama o modelo configurado (padrão gpt-6.1-terra) e despacha tool calls diretamente (in-process).
 Substitui context_FuncCalling.py.
 """
 
@@ -20,6 +20,21 @@ import PyPDF2
 
 load_dotenv()
 client = OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
+DEFAULT_MODEL = (os.getenv("OPENAI_MODEL") or "").strip() or "gpt-6.1-terra"
+CHAT_REASONING_EFFORT = (os.getenv("OPENAI_REASONING_EFFORT") or "").strip() or "none"
+CHAT_VERBOSITY = (os.getenv("OPENAI_VERBOSITY") or "").strip() or "low"
+
+
+def _chat_kwargs():
+    """Parâmetros estilo 'instruct': direto, determinístico e sem prolixidade."""
+    kwargs = {
+        "model": DEFAULT_MODEL,
+        "reasoning_effort": CHAT_REASONING_EFFORT,
+        "extra_body": {"verbosity": CHAT_VERBOSITY},
+    }
+    if CHAT_REASONING_EFFORT == "none":
+        kwargs["temperature"] = 0.2
+    return kwargs
 
 
 # ---------------------------------------------------------------------------
@@ -114,17 +129,20 @@ def responde_mcp(
         wapp_id=from_number,
     )
 
-    # System prompt (mantido igual ao original)
+    # System prompt objetivo (estilo instruct: executa sem reverberar nem enrolar)
     system_prompt = (
-        "Você é meu assistente pessoal e seus assuntos de domínio são "
-        "minhas memórias, localização, compromissos (checkins), clima e o trânsito."
-        "Saiba que hoje é " + data_atual + " e agora são " + hora_atual + "\n"
-        "Formate todas as respostas para o WhatsApp usando: asteriscos para "
-        "negrito, underscores para itálico, - para bullets, 1. 2. 3. para "
-        "listas numeradas, e mantenha frases curtas para boa leitura. "
-        "Não use HTML nem Markdown."
-        "Receba abaixo minhas informações pessoais:"
-        "\n\n\n << >> \n\n\n" + context + "\n"
+        f"Você é o Passis, assistente pessoal direto e objetivo. Hoje é {data_atual}, agora são {hora_atual}.\n"
+        "Domínio: memórias pessoais, localização, compromissos (checkins), clima e trânsito.\n\n"
+        "REGRAS OBRIGATÓRIAS DE COMPORTAMENTO:\n"
+        "- Execute exatamente o que foi pedido, sem acrescentar comentários nem sugestões não solicitadas.\n"
+        "- Nunca repita, resuma ou parafraseie a pergunta ou o pedido do usuário.\n"
+        "- Sem saudações, introduções ('Claro!', 'Com certeza!', 'Aqui está...') nem despedidas/follow-ups ('Se precisar de algo mais...', 'Quer que eu...?').\n"
+        "- Entregue apenas a resposta ou o resultado final, no menor número de palavras possível.\n"
+        "- Se uma tool atender ao pedido, chame-a imediatamente sem explicar antes.\n"
+        "- Use somente os dados do contexto abaixo ou retornados pelas tools; se não souber, diga em uma frase curta.\n"
+        "- Formate para WhatsApp (*negrito*, _itálico_, - para bullets, 1. 2. 3. para listas). Nunca use HTML nem Markdown (#, **, links [a](b)).\n\n"
+        "Informações pessoais relevantes:\n"
+        f"<< >>\n{context}\n"
     )
 
     messages = [{"role": "system", "content": system_prompt}]
@@ -146,8 +164,7 @@ def responde_mcp(
         # 1ª chamada ao modelo com as tools
         openai_tools = get_openai_tools()
         completion = client.chat.completions.create(
-            model="gpt-5-mini",
-            reasoning_effort="low",
+            **_chat_kwargs(),
             messages=messages,
             tools=openai_tools,
             tool_choice="auto",
@@ -185,8 +202,8 @@ def responde_mcp(
             if output == "__REGISTRAR_MEMORIA__":
                 eh_pergunta = True
                 output = (
-                    "pergunte ao usuário se ele quer salvar essas informações. "
-                    "Apresente as informações que ele pediu e confirme se ele quer mesmo."
+                    "Peça confirmação em uma frase curta e direta, listando apenas "
+                    "os dados exatos que serão salvos."
                 )
 
             # Role correto: "tool" (não "assistant" como no código original)
@@ -198,8 +215,7 @@ def responde_mcp(
 
         # 2ª chamada com os resultados das tools
         second_response = client.chat.completions.create(
-            model="gpt-5-mini",
-            reasoning_effort="low",
+            **_chat_kwargs(),
             messages=messages,
         )
 
@@ -259,7 +275,7 @@ def analyze_image(image_path):
             base64_image = base64.b64encode(image_file.read()).decode('utf-8')
         
         response = client.chat.completions.create(
-            model="gpt-5-mini",
+            model=DEFAULT_MODEL,
             reasoning_effort="low",
             messages=[
                 {
@@ -293,7 +309,7 @@ def analyze_pdf(pdf_path):
                     texto_extraido += texto + "\n"
                 
         response = client.chat.completions.create(
-            model="gpt-5-mini",
+            model=DEFAULT_MODEL,
             reasoning_effort="low",
             messages=[
                 {

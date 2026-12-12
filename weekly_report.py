@@ -402,11 +402,11 @@ def gerar_resumo_ia(metricas, metricas_ml=None):
         f"Use asteriscos para negrito e fale diretamente com o Otávio."
     )
     
-    # Usa OpenAI gpt-5-mini
+    # Usa modelo OpenAI configurado em agent.DEFAULT_MODEL (padrão gpt-6.1-terra)
     try:
-        from agent import client
+        from agent import DEFAULT_MODEL, client
         completion = client.chat.completions.create(
-            model="gpt-5-mini",
+            model=DEFAULT_MODEL,
             reasoning_effort="low",
             max_completion_tokens=2000,
             messages=[
@@ -418,7 +418,7 @@ def gerar_resumo_ia(metricas, metricas_ml=None):
         )
         return completion.choices[0].message.content
     except Exception as e:
-        print(f"Erro ao chamar OpenAI gpt-5-mini: {e}")
+        print(f"Erro ao chamar OpenAI ({DEFAULT_MODEL}): {e}")
         
     # Fallback estático
     return (

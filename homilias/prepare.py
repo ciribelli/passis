@@ -43,7 +43,7 @@ def prepare(engine, job):
     client = OpenAI(api_key=os.environ["HOMILIA_API_KEY"], timeout=180)
     transcript = episode_transcript(engine, client, job, original)
     brief = client.chat.completions.create(
-        model=os.getenv("HOMILIA_TEXT_MODEL", "gpt-4.1-mini"),
+        model=(os.getenv("HOMILIA_TEXT_MODEL") or "").strip() or "gpt-6.1-terra",
         response_format={"type": "json_object"},
         messages=[
             {
